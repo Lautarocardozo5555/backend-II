@@ -1,18 +1,36 @@
 # Plataforma de Eventos e Inscripciones
 
 ## Descripción
-Este proyecto es una API REST para una plataforma de eventos e inscripciones desarrollada con Node.js, Express, MongoDB y Mongoose. 
-Forma parte de la **Pre-entrega 3** del curso Backend II. En esta etapa se implementó el sistema completo de **Autenticación con JWT y Cookies HTTP-Only**, incluyendo registro, login seguro con bcrypt, middleware de autenticación, ruta protegida `/current` y cierre de sesión (`logout`).
+Este proyecto es una API REST para una plataforma de eventos e inscripciones desarrollada con Node.js, Express, MongoDB y Mongoose.
 
+Forma parte de la Pre-Entrega 4 del curso Backend II. En esta etapa se refactorizó el sistema de autenticación incorporando Passport.js para centralizar y estandarizar las estrategias de autenticación.
+
+La API continúa utilizando JWT y Cookies HTTP-Only, manteniendo el mismo contrato externo de la entrega anterior, pero ahora toda la autenticación se encuentra organizada mediante estrategias Passport.
+
+Actualmente se implementan las estrategias:
+
+Register
+Login
+Current
+La arquitectura quedó preparada para incorporar futuras estrategias de autenticación externas como:
+
+Google OAuth
+GitHub OAuth
+Facebook OAuth
+sin necesidad de modificar app.js.
 ## Tecnologías utilizadas
-- Node.js
-- Express
-- MongoDB + Mongoose
-- JSON Web Token (JWT)
-- cookie-parser (manejo de cookies HTTP-Only)
-- bcrypt (hasheo seguro de contraseñas)
-- dotenv (variables de entorno)
-- ES Modules
+Node.js
+Express
+MongoDB
+Mongoose
+Passport.js
+passport-local
+passport-jwt
+JSON Web Token (JWT)
+cookie-parser
+bcrypt
+dotenv
+ES Modules
 
 ## Instalación
 1. Clonar el repositorio:
@@ -26,12 +44,11 @@ Crear un archivo .env en la raíz del proyecto basándose en .env.example.
 
 ## Variables de entorno
 Archivo .env.example incluido en el repo:
-PORT=
-NODE_ENV=
-MONGO_URL=
-JWT_SECRET=
-JWT_EXPIRES_IN=
-NODE_ENV=
+PORT= (puerto donde corre la aplicacion)
+NODE_ENV= (entorno de ejecución)
+MONGO_URL= (URL de conexion a MongoDB)
+JWT_SECRET= (clave utilizada para firmar jwt) 
+JWT_EXPIRES_IN= (tiempo de vida de token)
 
 # Ejecución:
 Para iniciar el servidor en modo desarrollo con nodemon:
@@ -41,101 +58,211 @@ node src/server.js
 
 # Estructura de carpetas
 src/
-├── app.js                 # Configuración de Express y middleware
-├── server.js              # Punto de entrada y conexión a la DB
-├── config/                # Configuración de la base de datos
+├── app.js                 
+├── server.js              
+├── config/                
 │   └── database.js
-├── routes/                # Enrutadores / Endpoints
+    └── passport.config.js
+├── routes/                
 │   ├── events.router.js
 │   └── sessions.router.js
-├── controllers/           # Manejo de req/res y códigos de estado HTTP
+├── controllers/          
 │   ├── events.controller.js
 │   └── sessions.controller.js
-├── services/              # Lógica de negocio (normalización, validaciones)
+├── services/              
 │   └── sessions.service.js
-├── repositories/          # Abstracción entre Servicio y Persistencia
+├── repositories/         
 │   └── users.repository.js
-├── dao/                   # Data Access Object (Acceso directo a MongoDB)
+├── dao/                   
 │   └── users.dao.js
-├── models/                # Esquemas y Modelos de Mongoose
+├── models/                
 │   ├── User.js
 │   └── Event.js
     └── Session.js
 ├── middlewares/     
-    └── auth.middleware      # Middlewares de validación o autenticación
-└── utils/                 # Funciones auxiliares (hasheo de contraseñas)
+    └── passportAuth.middleware.js   
+└── utils/                 
     └── hash.js
     └── jwt.js
 
-# Rutas disponibles:
-GET/api/health: 
--Descripción: Verifica el estado del servidor.
-- Respuesta: { "status": "ok", "message": "Servidor activo" }
+## Estrategia passport implementadas
+Register:
+Responsable del registro de nuevos usuarios.
 
-POST /api/sessions/register 
-- Descripción: Registro seguro de un nuevo usuario.
--Body(JSON):
+Validaciones implementadas:
+
+Campos obligatorios.
+Normalización de email.
+Validación de formato de email.
+Contraseña mínima de 8 caracteres.
+Verificación de email duplicado.
+Hash de contraseña con bcrypt.
+Asignación automática del rol user.
+
+Login:
+Responsable de autenticar usuarios.
+
+Validaciones implementadas:
+
+Verificación de email.
+Verificación de contraseña.
+Comparación segura mediante bcrypt.
+Importante: la estrategia no genera JWT.
+
+La creación del token y la cookie HTTP-Only se realiza en el controller.
+
+Current:
+Responsable de autenticar usuarios mediante JWT.
+
+Funciones:
+
+Leer JWT desde la cookie currentUser.
+Validar la firma del token.
+Exponer el usuario autenticado en req.user.
+Proteger la ruta /api/sessions/current.
+
+## Flujo de autenticación
+Register
+    ↓
+Login
+    ↓
+Generación de JWT
+    ↓
+Cookie HTTP-Only currentUser
+    ↓
+GET /current
+    ↓
+Passport valida el token
+    ↓
+Usuario disponible en req.user
+    ↓
+Logout
+    ↓
+Cookie eliminada
+
+# Endpoints disponibles:
+GET /api/health
+Verifica que el servidor esté funcionando.
+
+Response
+{
+  "status": "ok",
+  "message": "Servidor activo"
+}
+
+POST /api/sessions/register
+Registro de usuarios.
+
+Body
 {
   "first_name": "Ana",
   "last_name": "Pérez",
   "email": "ana@mail.com",
-  "password": "Secreta123"
+  "password": "12345678"
 }
--Response 201:
-{ "status": "success", "message": "Usuario registrado correctamente" }
-
-POST /api/sessions/login
--Descripción: Valida credenciales, compara con bcrypt y genera un jwt en cookie currentUser
--Body(JSON):
-{ 
-  "email": "ana@mail.com", 
-  "password": "Secreta123" }
--Response 200(Seta cookie HttpOnly):
-{ "status": "success", "message": "Login correcto"}
--Response 401(credenciales incorrectas):
-{ "status": "error", "message": "Credenciales inválidas" }
-
-GET /api/sessions/current
--Descripción: Ruta protegida por middleware. Lee la cookie, verifica el jwt y devuelve los datos del usuario.
--Response 200 (Con cookie válida): 
-{ "status": "success", 
-"payload": { "id": "665f2a...", 
-"email": "ana@mail.com", 
-"role": "user" } }
--Response 401 (Sin cookie o token inválido):
-{ "status": "error", "message": "No autenticado" }
-
-POST /api/sessions/logout
--Descripción: Elimina la cookie de autenticacion currentUser.
--Response 200: 
-{ "status": "success", "message": "Sesión cerrada" }
-
--Características y validaciones:
-Campos obligatorios requeridos (400 Bad Request).
-
-Contraseña de al menos 6 caracteres (400 Bad Request).
-
-Detección de email duplicado (409 Conflict).
-
-Normalización de email a minúsculas y trim().
-
-Hasheo de contraseña con bcrypt antes de guardar en la DB.
-
-Seguridad: El hash de la contraseña no se expone en la respuesta JSON.
--Respuesta (201 created):
+Response 201
 {
   "status": "success",
-  "message": "Usuario registrado correctamente",
+  "message": "Usuario registrado exitosamente",
   "payload": {
-    "id": "64f...123",
+    "id": "...",
     "first_name": "Ana",
     "last_name": "Pérez",
     "email": "ana@mail.com",
     "role": "user"
   }
 }
+Response 409
+{
+  "status": "error",
+  "message": "El usuario ya existe"
+}
 
+POST /api/sessions/login
+Body
+{
+  "email": "ana@mail.com",
+  "password": "12345678"
+}
+Response 200
+Cookie HTTP-Only:
 
+currentUser
+{
+  "status": "success",
+  "message": "Usuario logueado exitosamente"
+}
+Response 401
+{
+  "status": "error",
+  "message": "Credenciales inválidas"
+}
+
+GET /api/sessions/current
+Ruta protegida mediante Passport.
+
+Response 200
+{
+  "status": "success",
+  "payload": {
+    "id": "...",
+    "email": "ana@mail.com",
+    "role": "user"
+  }
+}
+Response 401
+{
+  "status": "error",
+  "message": "No autorizado"
+}
+
+POST /api/sessions/logout
+Elimina la cookie currentUser.
+
+Response 200
+{
+  "status": "success",
+  "message": "Usuario deslogueado exitosamente"
+}
+
+## Casos probados
+-Registro exitoso
+
+-Registro con email duplicado
+
+-Registro con email inválido
+
+-Registro con contraseña menor a 8 caracteres
+
+-Login exitoso
+
+-Login con credenciales inválidas
+
+-Obtención de usuario actual mediante JWT válido
+
+-Acceso a /current sin token
+
+-Acceso a /current con token manipulado
+
+-Logout exitoso
+
+-Verificación de acceso a /current luego del logout
+
+## Seguridad implementada
+Seguridad implementada
+Contraseñas almacenadas mediante bcrypt.
+JWT firmado mediante clave secreta.
+Cookies HTTP-Only.
+Verificación de duplicados.
+Normalización de emails.
+Validación de formato de email.
+Validación de longitud mínima de contraseña.
+Password nunca expuesta en respuestas.
+Estrategias Passport centralizadas.
 # Notas
-.env y node_modules están excluidos en .gitignore.
-La arquitectura por capas fue respetada de forma estricta
+.env se encuentra excluido mediante .gitignore.
+node_modules se encuentra excluido del repositorio.
+La autenticación fue centralizada utilizando Passport.js.
+La generación del JWT se realiza en el controller y no dentro de Passport.
+La aplicación queda preparada para futuras integraciones con Google OAuth, GitHub OAuth u otros proveedores externos.
+Se mantuvo el contrato externo de la API respecto a la Pre-Entrega 3.
